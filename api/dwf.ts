@@ -41,8 +41,19 @@ export interface Db {
 
 type Env = Record<string, string | undefined>
 
+const URL_NAMES = ['DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_URL_NON_POOLING']
+
+/**
+ * Cadena de conexión de Postgres. Acepta los nombres estándar y también los que crea la integración de Neon
+ * cuando se le pone un prefijo a las variables (por ejemplo `miapp_DATABASE_URL` o `miapp_POSTGRES_URL`).
+ */
 export function databaseUrl(env: Env = process.env): string | undefined {
-  return env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_URL_NON_POOLING || undefined
+  for (const name of URL_NAMES) if (env[name]) return env[name]
+  for (const name of URL_NAMES) {
+    const key = Object.keys(env).find((k) => k.endsWith(`_${name}`) && env[k]?.startsWith('postgres'))
+    if (key) return env[key]
+  }
+  return undefined
 }
 
 /** Producción: Postgres de Neon por HTTPS (funciona en funciones serverless, sin conexiones persistentes). */

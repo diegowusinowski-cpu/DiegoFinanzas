@@ -9,7 +9,7 @@
 //
 // Con DATABASE_URL (Neon) actúa sobre la base de producción; sin ella, sobre la base local (.data/pglite).
 import { createInterface } from 'node:readline/promises'
-import { COLLECTIONS, hashPin, migrate } from '../api/dwf.ts'
+import { COLLECTIONS, databaseUrl, hashPin, migrate } from '../api/dwf.ts'
 import { openDevDb } from '../server/devDb.ts'
 
 const [command, ...rest] = process.argv.slice(2)
@@ -19,7 +19,7 @@ const args = rest.filter((a) => !a.startsWith('--'))
 /** Datos que carga la persona (no incluye la cuenta ni las categorías). */
 const USER_DATA = ['transactions', 'loans', 'loan-installments', 'savings-jars', 'savings-contributions', 'manual-balances']
 
-const target = process.env.DATABASE_URL || process.env.POSTGRES_URL ? 'PRODUCCIÓN (DATABASE_URL)' : 'base local (.data/pglite)'
+const target = databaseUrl(process.env) ? 'PRODUCCIÓN (DATABASE_URL)' : 'base local (.data/pglite)'
 const db = await openDevDb(process.env)
 
 async function counts() {
