@@ -4,9 +4,11 @@ import { Pressable, View } from 'react-native';
 
 import { MODELS } from '../ai/aether';
 import { useStore } from '../data/store';
+import { parseBackup } from '../domain/backup';
 import { formatMoney, parseAmount } from '../domain/money';
 import { toCSV, toJSON } from '../domain/export';
 import { TYPE_LABEL, type MovementType } from '../domain/types';
+import { pickTextFile } from '../platform/pick';
 import { shareTextFile } from '../platform/share';
 import { Button, Card, Chip, Confirm, Field, Icon, Screen, SectionTitle, T } from '../ui/kit';
 import { TYPES } from '../ui/movements';
@@ -36,6 +38,19 @@ export default function Nucleo() {
       setStatus('');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'No se pudo exportar.');
+    }
+  };
+
+  const importData = async () => {
+    try {
+      const content = await pickTextFile();
+      if (content === null) return;
+      const backup = parseBackup(content);
+      await store.restore(backup);
+      if (backup.goal > 0) setGoalText(formatMoney(backup.goal).slice(1));
+      setStatus(`Respaldo importado: ${backup.movements.length} movimientos.`);
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : 'No se pudo importar.');
     }
   };
 
@@ -116,9 +131,10 @@ export default function Nucleo() {
         <T style={{ color: colors.muted, fontSize: 13 }}>{movements.length} movimientos guardados en este dispositivo.</T>
         <Button label="Exportar JSON (todo)" kind="ghost" onPress={() => exportData('json')} />
         <Button label="Exportar CSV (movimientos)" kind="ghost" onPress={() => exportData('csv')} />
+        <Button label="Importar respaldo (JSON)" kind="ghost" onPress={importData} />
         <Button label="Borrar todo y reiniciar" kind="ghost" color={colors.expense} onPress={() => setConfirm('wipe')} />
       </Card>
-      {status ? <T style={{ color: colors.warn }}>{status}</T> : null}
+      {status ? <T style={{ color: colors.warn }} accessibilityRole="alert">{status}</T> : null}
 
       <SectionTitle>Acerca de</SectionTitle>
       <Card style={{ gap: 4 }}>

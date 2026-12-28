@@ -1,0 +1,69 @@
+name: Aether APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['aether/**', '.github/workflows/aether-apk.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aether-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: aether
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: aether/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+      - name: Tipos y tests
+        run: npm run typecheck && npm test
+      - name: Generar el proyecto Android
+        run: npx expo prebuild --platform android --no-install
+      - name: Compilar el APK
+        working-directory: aether/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Publicar el APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-apk
+          path: aether/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+      - name: Habilitar aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Probar en un emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: aether
+          script: python3 scripts/smoke-android.py android/app/build/outputs/apk/release/app-release.apk
+      - name: Capturas de la prueba
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-capturas
+          path: aether/smoke-output
+          if-no-files-found: ignore

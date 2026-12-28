@@ -15,7 +15,15 @@ npx expo start
 
 Escaneá el QR con Expo Go (tiene que soportar el SDK 58).
 
-Para instalarla como app propia en Android (APK, necesita una cuenta gratuita de Expo):
+### Instalar el APK sin compu (Android)
+
+Cada cambio en `aether/` hace que GitHub compile el APK y lo pruebe en un emulador. Desde el teléfono, con tu
+sesión de GitHub iniciada: **Actions → Aether APK →** la última corrida en verde **→ Artifacts → aether-apk**.
+Bajás el zip, lo abrís e instalás (Android pide permitir apps de orígenes desconocidos). Las versiones nuevas se
+instalan encima y conservan los datos. El APK va firmado con la clave de prueba estándar de React Native:
+alcanza para uso personal, no para publicarlo en una tienda.
+
+### Con Expo (APK en la nube de Expo, cuenta gratuita)
 
 ```bash
 npx eas-cli@latest build -p android --profile preview
@@ -52,6 +60,7 @@ npm run typecheck
 
 La versión web (`npx expo start --web`) es solo para vista previa: ahí la API key queda sin cifrar.
 
-## Pendiente
+## Respaldos
 
-- Importar un respaldo JSON (hoy solo se exporta).
+**Núcleo → Exportar JSON** guarda todo menos la API key. **Importar respaldo** lo suma a lo que haya: lo que
+coincide se actualiza y no se borra nada.

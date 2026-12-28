@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# capturas de la prueba en emulador
+smoke-output/

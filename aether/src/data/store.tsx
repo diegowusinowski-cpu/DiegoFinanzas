@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 
 import { DEFAULT_MODEL } from '../ai/aether';
+import type { Backup } from '../domain/backup';
 import { toISODate } from '../domain/dates';
 import type { Category, ChatMessage, Movement, MovementInput } from '../domain/types';
 import { deleteApiKey, getApiKey, saveApiKey } from '../platform/secrets';
@@ -29,6 +30,7 @@ interface Store extends State {
   setGoal(cents: number): Promise<void>;
   setModel(model: string): Promise<void>;
   setKey(key: string | null): Promise<void>;
+  restore(backup: Backup): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -107,6 +109,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       setGoal: (cents) => mutate((d) => repo.setSetting(d, 'goal', String(cents))),
       setModel: (model) => mutate((d) => repo.setSetting(d, 'model', model)),
       setKey: (key) => mutate(() => (key ? saveApiKey(key) : deleteApiKey())),
+      restore: (backup) => mutate((d) => repo.importBackup(d, backup)),
       reset: () =>
         mutate(async (d) => {
           await repo.wipeAll(d);

@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import * as repo from '../src/data/schema';
+import { parseBackup } from '../src/domain/backup';
+import { toJSON } from '../src/domain/export';
 
 function testDb(): repo.SqlDb {
   const db = new DatabaseSync(':memory:');
@@ -47,5 +49,38 @@ describe('base de datos', () => {
     expect(await repo.listMovements(db)).toEqual([]);
     expect(await repo.getSetting(db, 'goal')).toBeNull();
     expect((await repo.listCategories(db)).find((c) => c.id === 'food')?.archived).toBe(false);
+  });
+});
+
+describe('respaldo', () => {
+  it('lo exportado se importa en una base nueva, sin duplicar al repetirlo', async () => {
+    const source = testDb();
+    await repo.migrate(source);
+    await repo.insertCategory(source, { name: 'Perro', icon: 'paw-outline', color: '#fff', kind: 'expense' });
+    await repo.insertMovement(source, input);
+    await repo.insertMessage(source, 'user', 'hola');
+    const json = toJSON({
+      movements: await repo.listMovements(source),
+      categories: await repo.listCategories(source),
+      messages: await repo.listMessages(source),
+      goal: 500,
+    });
+
+    const target = testDb();
+    await repo.migrate(target);
+    await repo.importBackup(target, parseBackup(json));
+    await repo.importBackup(target, parseBackup(json));
+    expect(await repo.listMovements(target)).toEqual(await repo.listMovements(source));
+    expect(await repo.listCategories(target)).toEqual(await repo.listCategories(source));
+    expect(await repo.listMessages(target)).toEqual(await repo.listMessages(source));
+    expect(await repo.getSetting(target, 'goal')).toBe('500');
+  });
+
+  it('rechaza archivos ajenos o con datos inválidos', () => {
+    const valid = { app: 'Aether', version: 1, goal: 0, categories: [], messages: [] };
+    const bad = { id: 'x', ...input, date: '2026-02-31', createdAt: '' };
+    for (const text of ['no es json', 'null', '{}', JSON.stringify({ ...valid, movements: [bad] })]) {
+      expect(() => parseBackup(text)).toThrow('respaldo de Aether');
+    }
   });
 });

@@ -1,3 +1,4 @@
+import type { Backup } from '../domain/backup';
 import type { Category, ChatMessage, Movement, MovementInput, MovementType } from '../domain/types';
 
 /** Subconjunto de expo-sqlite que usa la app; los tests lo implementan sobre node:sqlite. */
@@ -123,7 +124,7 @@ export async function archiveCategory(db: SqlDb, id: string): Promise<void> {
 
 export async function listMessages(db: SqlDb): Promise<ChatMessage[]> {
   const rows = await db.getAllAsync<{ id: string; role: ChatMessage['role']; content: string; created_at: string }>(
-    'SELECT * FROM messages ORDER BY rowid', [],
+    'SELECT * FROM messages ORDER BY created_at, rowid', [],
   );
   return rows.map((r) => ({ id: r.id, role: r.role, content: r.content, createdAt: r.created_at }));
 }
@@ -145,6 +146,39 @@ export async function getSetting(db: SqlDb, key: string): Promise<string | null>
 
 export async function setSetting(db: SqlDb, key: string, value: string): Promise<void> {
   await db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
+}
+
+/**
+ * Suma un respaldo a lo que ya hay: lo que coincide por id se actualiza, nada se borra.
+ * Todo o nada.
+ */
+export async function importBackup(db: SqlDb, backup: Backup): Promise<void> {
+  await db.execAsync('BEGIN');
+  try {
+    for (const c of backup.categories) {
+      await db.runAsync(
+        `INSERT INTO categories (id, name, icon, color, kind, archived, builtin) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, icon = excluded.icon, color = excluded.color,
+         kind = excluded.kind, archived = excluded.archived`,
+        [c.id, c.name, c.icon, c.color, c.kind, c.archived ? 1 : 0, c.builtin ? 1 : 0],
+      );
+    }
+    for (const m of backup.movements) {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO movements (id, type, amount, category_id, date, note, tags, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [m.id, m.type, m.amount, m.categoryId, m.date, m.note, JSON.stringify(m.tags), m.createdAt],
+      );
+    }
+    for (const m of backup.messages) {
+      await db.runAsync('INSERT OR IGNORE INTO messages (id, role, content, created_at) VALUES (?, ?, ?, ?)', [m.id, m.role, m.content, m.createdAt]);
+    }
+    if (backup.goal > 0) await setSetting(db, 'goal', String(backup.goal));
+    await db.execAsync('COMMIT');
+  } catch (error) {
+    await db.execAsync('ROLLBACK');
+    throw error;
+  }
 }
 
 export async function wipeAll(db: SqlDb): Promise<void> {
